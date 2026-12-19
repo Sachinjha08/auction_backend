@@ -7,7 +7,11 @@ exports.placeBid = async (req, res) => {
     const { amount } = req.body;
     const auction = await Auction.findById(req.params.auctionId);
     if (!auction) return res.status(404).json({ message: 'Auction not found' });
-    if (auction.status !== 'active') return res.status(400).json({ message: 'Auction is not active' });
+    // Auctions are created as `ongoing`; `active` is also supported for older
+    // records. The end time is authoritative even before the cleanup job runs.
+    if (!['active', 'ongoing'].includes(auction.status) || !auction.endTime || new Date(auction.endTime) <= new Date()) {
+      return res.status(400).json({ message: 'Auction is not active' });
+    }
     if (amount <= auction.currentPrice) return res.status(400).json({ message: 'Bid must be higher than current price' });
     const User = require('../models/User');
     const user = await User.findById(req.user.userId);
