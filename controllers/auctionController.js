@@ -6,7 +6,24 @@ exports.getAuctions = async (req, res) => {
     const { search, status } = req.query;
     let query = {};
     if (search) query.title = { $regex: search, $options: "i" };
-    if (status) query.status = status;
+
+    // Older auctions use `ongoing`, while some existing records use `active`.
+    // Treat both as live only until their end time; the cron job may not have
+    // marked an expired auction as ended yet.
+    const now = new Date();
+    if (status === "active") {
+      query.$and = [
+        { status: { $in: ["active", "ongoing"] } },
+        { endTime: { $gt: now } },
+      ];
+    } else if (status === "ended") {
+      query.$or = [
+        { status: { $in: ["ended", "sold"] } },
+        { status: { $in: ["active", "ongoing"] }, endTime: { $lte: now } },
+      ];
+    } else if (status) {
+      query.status = status;
+    }
 
     const auctions = await Auction.find(query)
       .populate("seller", "username")
